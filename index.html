@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SK Chickens Dispatch</title>
+
+<style>
+
+/* ===== BODY ===== */
+body{
+    margin:0;
+    font-family:Arial;
+    background:#2b2b2b;
+}
+
+/* HEADER */
+.header{
+    background:#ff4d00;
+    color:white;
+    text-align:center;
+    padding:15px;
+    font-size:20px;
+}
+
+/* CONTAINER */
+.container{
+    width:95%;
+    max-width:1100px;
+    margin:20px auto;
+    background:white;
+    padding:20px;
+    border-radius:10px;
+}
+
+/* INPUT */
+input,select{
+    width:100%;
+    padding:10px;
+    margin:5px 0;
+}
+
+/* BUTTON */
+button{
+    width:100%;
+    padding:10px;
+    margin:5px 0;
+    background:#ff4d00;
+    color:white;
+    border:none;
+    border-radius:5px;
+}
+
+/* STOP BOX */
+.stop{
+    border:1px solid #ccc;
+    padding:10px;
+    margin-top:10px;
+}
+
+/* TABLE */
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+}
+
+th,td{
+    border:1px solid #ccc;
+    padding:8px;
+    text-align:center;
+}
+
+th{
+    background:#ff4d00;
+    color:white;
+}
+
+/* ===== INVOICE ===== */
+#invoice{
+    margin-top:20px;
+    border:2px solid black;
+    padding:20px;
+    background:white;
+    color:black;
+}
+
+.inv-header{
+    text-align:center;
+    border-bottom:2px solid black;
+    margin-bottom:10px;
+}
+
+.inv-info{
+    display:flex;
+    justify-content:space-between;
+    margin-bottom:10px;
+    font-size:14px;
+}
+
+.inv-table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+.inv-table th,.inv-table td{
+    border:1px solid black;
+    padding:6px;
+}
+
+.inv-table th{
+    background:#eee;
+}
+
+.inv-total{
+    margin-top:15px;
+    text-align:right;
+    font-weight:bold;
+}
+
+.signature{
+    margin-top:40px;
+    display:flex;
+    justify-content:space-between;
+}
+
+/* ===== PERFECT PRINT ===== */
+@media print {
+
+    body{
+        background:white;
+    }
+
+    body *{
+        visibility:hidden;
+    }
+
+    #invoice, #invoice *{
+        visibility:visible;
+    }
+
+    #invoice{
+        position:absolute;
+        top:0;
+        left:0;
+        width:210mm;
+        min-height:297mm;
+        padding:15mm;
+        box-sizing:border-box;
+        font-size:12px;
+    }
+
+    button{
+        display:none;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="header">🐔 SK Chickens Dispatch</div>
+
+<div class="container">
+
+<h3>Truck / Driver</h3>
+<input id="truck" placeholder="Truck Number">
+<input id="driver" placeholder="Driver Name">
+<input id="phone" placeholder="Driver Mobile">
+<input id="route" placeholder="Route">
+
+<button onclick="addStop()">➕ Add Customer Stop</button>
+
+<div id="stops"></div>
+
+<button onclick="generateInvoice()">Generate Invoice</button>
+<button onclick="printInvoice()">🖨 Print</button>
+<button onclick="downloadPDF()">📄 Download PDF</button>
+
+<div id="invoice"></div>
+
+</div>
+
+<script src="js/html2canvas.min.js"></script>
+<script src="js/jspdf.umd.min.js"></script>
+
+<script>
+
+let stops=[];
+
+/* SAVE */
+function saveData(){
+    localStorage.setItem("data",JSON.stringify(stops));
+}
+
+/* LOAD */
+function loadData(){
+    let d=localStorage.getItem("data");
+    if(d){
+        stops=JSON.parse(d);
+        render();
+    }
+}
+
+/* ADD STOP */
+function addStop(){
+    stops.push({customer:"",items:[]});
+    saveData();
+    render();
+}
+
+/* RENDER */
+function render(){
+    let html="";
+
+    stops.forEach((s,i)=>{
+
+        html+=`
+        <div class="stop">
+
+        <input placeholder="Customer"
+        value="${s.customer}"
+        onchange="stops[${i}].customer=this.value;saveData()">
+
+        <select id="p${i}" onchange="toggle(${i})">
+        <option>Select Product</option>
+        <option>W/S 1000</option><option>W/S 1100</option>
+        <option>W/S 1200</option><option>W/S 1300</option>
+        <option>W/S 1400</option><option>W/S 1500</option>
+        <option>W/S 900</option><option>W/S 800</option>
+        <option>SKIN</option><option>BBL</option>
+        <option>BBL TRIMMING</option><option>JANATHA</option>
+        <option>S/L CURRYCUT</option><option>S/L CURRYCUT ABAD</option>
+        <option>BBQ CURRYCUT</option>
+        <option>LIVER</option><option>GIZZARD</option>
+        <option>LBL</option>
+        <option value="Other">Other</option>
+        </select>
+
+        <input id="c${i}" placeholder="Custom Product" style="display:none">
+
+        <select id="t${i}">
+        <option>Crate</option>
+        <option>Bag</option>
+        </select>
+
+        <input id="count${i}" type="number" placeholder="Count">
+        <input id="kg${i}" type="number" placeholder="Total KG">
+
+        <button onclick="addItem(${i})">Add Item</button>
+
+        <table>
+        <tr>
+        <th>Product</th><th>Type</th><th>Count</th><th>Total</th><th>Net</th><th>X</th>
+        </tr>`;
+
+        s.items.forEach((it,j)=>{
+            html+=`
+            <tr>
+            <td>${it.product}</td>
+            <td>${it.type}</td>
+            <td>${it.count}</td>
+            <td>${it.total}</td>
+            <td>${it.net.toFixed(2)}</td>
+            <td><button onclick="del(${i},${j})">X</button></td>
+            </tr>`;
+        });
+
+        html+=`</table></div>`;
+    });
+
+    document.getElementById("stops").innerHTML=html;
+}
+
+/* TOGGLE */
+function toggle(i){
+    let p=document.getElementById("p"+i);
+    let c=document.getElementById("c"+i);
+    c.style.display=p.value==="Other"?"block":"none";
+}
+
+/* ADD ITEM */
+function addItem(i){
+
+    let p=document.getElementById("p"+i).value;
+    if(p==="Other") p=document.getElementById("c"+i).value;
+
+    let t=document.getElementById("t"+i).value;
+    let count=parseFloat(document.getElementById("count"+i).value);
+    let kg=parseFloat(document.getElementById("kg"+i).value);
+
+    if(!p||!count||!kg){alert("Fill all");return;}
+
+    let net=(t==="Crate")?kg-(count*1.5):kg;
+
+    stops[i].items.push({product:p,type:t,count,total:kg,net});
+    saveData();
+    render();
+}
+
+/* DELETE */
+function del(i,j){
+    stops[i].items.splice(j,1);
+    saveData();
+    render();
+}
+
+/* GENERATE INVOICE */
+function generateInvoice(){
+
+    let total=0,cr=0,bg=0;
+    let date=new Date().toLocaleDateString();
+
+    let html=`
+    <div class="inv-header">
+        <h2>SK CHICKENS</h2>
+        <p>Dispatch Invoice</p>
+    </div>
+
+    <div class="inv-info">
+        <div>
+        Truck: ${truck.value}<br>
+        Driver: ${driver.value}<br>
+        Phone: ${phone.value}
+        </div>
+        <div style="text-align:right">
+        Date: ${date}<br>
+        Route: ${route.value}
+        </div>
+    </div>`;
+
+    stops.forEach(s=>{
+        if(s.items.length===0)return;
+
+        let st=0;
+
+        html+=`<h4>Customer: ${s.customer}</h4>
+        <table class="inv-table">
+        <tr><th>Product</th><th>Type</th><th>Count</th><th>Total</th><th>Net</th></tr>`;
+
+        s.items.forEach(i=>{
+            st+=i.net;
+            total+=i.net;
+
+            if(i.type==="Crate")cr+=i.count;
+            else bg+=i.count;
+
+            html+=`<tr>
+            <td>${i.product}</td>
+            <td>${i.type}</td>
+            <td>${i.count}</td>
+            <td>${i.total}</td>
+            <td>${i.net.toFixed(2)}</td>
+            </tr>`;
+        });
+
+        html+=`<tr><td colspan="4">Customer Total</td><td>${st.toFixed(2)}</td></tr></table>`;
+    });
+
+    html+=`
+    <div class="inv-total">
+    Total KG: ${total.toFixed(2)} <br>
+    Crates: ${cr} | Bags: ${bg}
+    </div>
+
+    <div class="signature">
+    <div>Receiver Sign</div>
+    <div>Authorized Sign</div>
+    </div>`;
+
+    document.getElementById("invoice").innerHTML=html;
+}
+
+/* PRINT (FIXED) */
+function printInvoice(){
+    window.print();
+}
+
+/* PDF */
+async function downloadPDF(){
+    const { jsPDF } = window.jspdf;
+    let canvas=await html2canvas(document.getElementById("invoice"));
+    let img=canvas.toDataURL("image/png");
+    let pdf=new jsPDF();
+    pdf.addImage(img,"PNG",0,0,210,0);
+    pdf.save("invoice.pdf");
+}
+
+/* LOAD */
+window.onload=loadData;
+
+</script>
+
+</body>
+</html>
